@@ -1,0 +1,996 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>메이플 3컴 통합 대시보드 (실시간 동기화)</title>
+  <style>
+    :root {
+      --bg: #0e1117; --card: #161b24; --subcard: #11151d; --border: #263042;
+      --text: #eef2f7; --muted: #94a3b8; --accent: #4f8cff;
+      --hunt: #22c55e; --collect: #f59e0b; --wait: #a855f7; --danger: #ef4444;
+    }
+    * { box-sizing: border-box; font-family: 'Malgun Gothic', 'Segoe UI', sans-serif; }
+    body { margin: 0; padding: 12px; background: var(--bg); color: var(--text); font-size: 13px; }
+    .wrap { max-width: 1360px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+    .panel { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 12px; }
+    .row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .between { display: flex; justify-content: space-between; align-items: center; gap: 6px; flex-wrap: wrap; }
+    h1 { font-size: 16px; margin: 0; }
+    h2 { font-size: 14px; margin: 0; color: #dbeafe; }
+
+    button {
+      border: none; border-radius: 6px; padding: 6px 10px; cursor: pointer;
+      font-weight: 600; font-size: 12px; color: #fff; background: #334155;
+      transition: opacity 0.15s, background 0.15s;
+    }
+    button:hover { opacity: 0.88; }
+    .btn-primary { background: var(--accent); }
+    .btn-green { background: #16a34a; }
+    .btn-purple { background: #7e22ce; }
+    .btn-amber { background: #d97706; }
+    .btn-red { background: #dc2626; }
+    .btn-xs { padding: 3px 7px; font-size: 11px; }
+    .btn-ghost { background: transparent; color: #94a3b8; padding: 2px 5px; font-size: 11px; }
+    .btn-ghost:hover { color: #fff; background: #263042; }
+    .tab-btn { background: #1e2533; color: var(--muted); border: 1px solid var(--border); }
+    .tab-btn.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+    input[type="text"], input[type="password"], input[type="email"], input[type="number"], select {
+      background: #0b0e14; border: 1px solid #334155; color: var(--text);
+      border-radius: 5px; padding: 4px 6px; font-size: 12px;
+    }
+    input[type="number"] { width: 54px; text-align: center; }
+    label { font-size: 11px; color: var(--muted); display: inline-flex; align-items: center; gap: 4px; }
+
+    .hidden { display: none !important; }
+    .sub { font-size: 11px; color: var(--muted); }
+    .mono { font-variant-numeric: tabular-nums; font-weight: 700; }
+
+    .cols-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; align-items: start; }
+    @media (max-width: 720px) { .cols-3 { grid-template-columns: 1fr; } }
+
+    .acc-card {
+      background: var(--card); border: 2px solid var(--border); border-radius: 10px;
+      padding: 11px; display: flex; flex-direction: column; gap: 8px; transition: border-color 0.2s, box-shadow 0.2s;
+    }
+    .acc-card.is-collect { border-color: var(--collect); box-shadow: 0 0 16px rgba(245, 158, 11, 0.26); }
+    .acc-card.is-wait { border-color: var(--wait); }
+
+    .badge { padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; background: #334155; }
+    .b-hunt { background: rgba(34,197,94,0.18); color: #4ade80; border: 1px solid var(--hunt); }
+    .b-collect { background: rgba(245,158,11,0.22); color: #fbbf24; border: 1px solid var(--collect); }
+    .b-wait { background: rgba(168,85,247,0.2); color: #d8b4fe; border: 1px solid var(--wait); }
+    .b-err { background: rgba(239,68,68,0.2); color: #fca5a5; border: 1px solid var(--danger); }
+
+    .big-clock { font-size: 26px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.1; }
+    .bar-bg { width: 100%; height: 8px; background: #0b0e14; border-radius: 999px; overflow: hidden; }
+    .bar-fill { height: 100%; width: 0%; background: var(--hunt); transition: width 0.18s linear; }
+
+    .settings-box { background: var(--subcard); border: 1px solid #262f42; border-radius: 8px; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+    .skill-row { background: var(--subcard); border: 1px solid #242d3f; border-radius: 6px; padding: 5px 8px; }
+
+    .account-col { background: #12161f; border: 1px solid var(--border); border-radius: 10px; padding: 10px; display: flex; flex-direction: column; gap: 10px; }
+    .col-head { padding-bottom: 8px; border-bottom: 1px solid var(--border); display: flex; flex-direction: column; gap: 7px; }
+    .col-accent-0 { border-top: 3px solid #ef4444; }
+    .col-accent-1 { border-top: 3px solid #3b82f6; }
+    .col-accent-2 { border-top: 3px solid #22c55e; }
+
+    .char-stack { display: flex; flex-direction: column; gap: 9px; }
+    .char-card { background: var(--card); border: 1px solid #2a3447; border-radius: 8px; padding: 9px; display: flex; flex-direction: column; gap: 7px; }
+    .char-card.char-done { border-color: rgba(34, 197, 94, 0.45); }
+
+    .todo-list { display: flex; flex-direction: column; gap: 4px; min-height: 28px; border-radius: 6px; transition: background 0.15s; }
+    .todo-list.drag-over-list { background: rgba(79, 140, 255, 0.08); outline: 1px dashed var(--accent); }
+    .todo-item {
+      display: flex; align-items: center; justify-content: space-between; gap: 5px;
+      background: var(--subcard); border: 1px solid #212a3b; border-radius: 6px;
+      padding: 5px 7px; cursor: pointer; transition: background 0.12s, opacity 0.12s; user-select: none;
+    }
+    .todo-item:hover { background: #1a2130; }
+    .todo-item.done { opacity: 0.44; }
+    .todo-item.done .todo-title { text-decoration: line-through; color: var(--muted); }
+    .todo-item.dragging { opacity: 0.3; border: 1px dashed var(--accent); }
+    .todo-item.drag-over-top { border-top: 2px solid var(--accent); }
+    .todo-item.drag-over-bottom { border-bottom: 2px solid var(--accent); }
+
+    .drag-handle { color: #64748b; cursor: grab; font-size: 12px; letter-spacing: -1px; padding: 0 2px; flex-shrink: 0; }
+    .todo-left { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; }
+    .todo-left input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--hunt); cursor: pointer; flex-shrink: 0; }
+    .todo-title { font-size: 12px; word-break: keep-all; }
+
+    .tag { font-size: 10px; font-weight: 700; padding: 1px 5px; border-radius: 4px; flex-shrink: 0; }
+    .t-daily { background: rgba(239,68,68,0.18); color: #fca5a5; border: 1px solid rgba(239,68,68,0.45); }
+    .t-thu { background: rgba(168,85,247,0.18); color: #d8b4fe; border: 1px solid rgba(168,85,247,0.45); }
+    .t-mon { background: rgba(59,130,246,0.18); color: #93c5fd; border: 1px solid rgba(59,130,246,0.45); }
+    .t-once { background: rgba(148,163,184,0.15); color: #cbd5e1; border: 1px solid rgba(148,163,184,0.35); }
+
+    /* 로그인 모달 */
+    .modal-bg {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.65);
+      display: flex; align-items: center; justify-content: center; z-index: 999; padding: 16px;
+    }
+    .modal-box {
+      background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+      padding: 18px; width: 100%; max-width: 340px; display: flex; flex-direction: column; gap: 10px;
+    }
+  </style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- 최상단 내비게이션 & 동기화 상태 바 -->
+  <div class="panel between">
+    <div class="row">
+      <h1>🍁 메이플 3컴 통합 대시보드</h1>
+      <span id="globalTodoSummary" class="badge b-hunt">남은 숙제 0개</span>
+      <span id="syncStatusBadge" class="badge">로컬 모드</span>
+      <button id="authActionBtn" class="btn-xs btn-primary hidden" onclick="openAuthModal()">동기화 로그인</button>
+    </div>
+    <div class="row">
+      <button id="tab-both" class="tab-btn active" onclick="setView('both')">통합 보기</button>
+      <button id="tab-timer" class="tab-btn" onclick="setView('timer')">⏱️ 타이머만</button>
+      <button id="tab-todo" class="tab-btn" onclick="setView('todo')">✅ 숙제만</button>
+      <span style="color:#334155;">|</span>
+      <button class="btn-xs" onclick="exportBackup()">백업 복사</button>
+      <button class="btn-xs" onclick="importBackup()">백업 불러오기</button>
+    </div>
+  </div>
+
+  <!-- ================= 섹션 1: 1 | 2 | 3 타이머 ================= -->
+  <div id="timerSection" style="display:flex; flex-direction:column; gap:10px;">
+    <div class="panel">
+      <div class="between">
+        <h2>⏱️ 3컴 순환 재획 타이머</h2>
+        <div class="row">
+          <button class="btn-purple" onclick="startStaggered()">⏱️ 시차 시작</button>
+          <label>간격(초)<input type="number" id="staggerGap" value="25" min="5" onchange="saveAll()" /></label>
+          <button class="btn-green" onclick="startAll()">▶ 동시 시작</button>
+          <button class="btn-amber" onclick="pauseAll()">⏸ 전체 정지</button>
+          <button onclick="resetAll()">↺ 전체 리셋</button>
+        </div>
+      </div>
+      <div class="between" style="margin-top:8px;">
+        <div class="row">
+          <label><input type="checkbox" id="useTts" checked /> 한국어 음성(TTS)</label>
+          <label><input type="checkbox" id="useBeep" checked /> 계정별 효과음</label>
+          <label>볼륨 <input type="range" id="volume" min="0" max="1" step="0.1" value="0.8" style="width:70px;" /></label>
+          <label>말속도 <input type="range" id="ttsRate" min="0.9" max="1.5" step="0.05" value="1.15" style="width:60px;" /></label>
+          <button class="btn-xs" onclick="testAllVoices()">🔊 소리 테스트</button>
+        </div>
+        <div class="sub">💡 <b>시차 시작</b>: 1컴 → 25초 뒤 2컴 → 50초 뒤 3컴 순서로 회수가 겹치지 않습니다!</div>
+      </div>
+    </div>
+    <div id="timerGrid" class="cols-3"></div>
+  </div>
+
+  <!-- ================= 섹션 2: 1 | 2 | 3 계정별 캐릭터 숙제 ================= -->
+  <div id="todoSection" style="display:flex; flex-direction:column; gap:10px;">
+    <div class="panel">
+      <div class="between">
+        <div class="row">
+          <h2>✅ 1 | 2 | 3 계정별 캐릭터 숙제</h2>
+          <span id="todoProgressText" class="sub">완료 0 / 0 (0%)</span>
+        </div>
+        <div class="row">
+          <button id="flt-all" class="btn-xs tab-btn active" onclick="setTodoFilter('all')">전체</button>
+          <button id="flt-undone" class="btn-xs tab-btn" onclick="setTodoFilter('undone')">남은 숙제만</button>
+          <button id="flt-daily" class="btn-xs tab-btn" onclick="setTodoFilter('daily')">매일</button>
+          <button id="flt-thu" class="btn-xs tab-btn" onclick="setTodoFilter('thu')">목주</button>
+          <button id="flt-mon" class="btn-xs tab-btn" onclick="setTodoFilter('mon')">월주</button>
+          <span style="color:#334155;">|</span>
+          <button class="btn-xs" onclick="manualResetCadence('daily')">일일 해제</button>
+          <button class="btn-xs" onclick="resetTodoPreset()">기본값 복원</button>
+        </div>
+      </div>
+      <div class="bar-bg" style="margin-top:8px;">
+        <div id="todoProgressBar" class="bar-fill" style="background:var(--accent);"></div>
+      </div>
+      <div class="sub" style="margin-top:6px;">
+        🔄 자동 리셋: <b>매일</b>(00시) · <b>목주</b>(목 00시) · <b>월주</b>(월 00시) · <b>1회</b>(유지) | <b>⋮⋮ 드래그</b>로 순서·캐릭터 이동!
+      </div>
+    </div>
+    <div id="todoGrid" class="cols-3"></div>
+  </div>
+</div>
+
+<!-- 로그인 모달 -->
+<div id="authModal" class="modal-bg hidden" onclick="if(event.target===this) closeAuthModal()">
+  <div class="modal-box">
+    <div class="between">
+      <h2 style="margin:0;">🔐 실시간 동기화 로그인</h2>
+      <button class="btn-ghost" onclick="closeAuthModal()">✕</button>
+    </div>
+    <div class="sub">Firebase 콘솔에서 만든 이메일·비밀번호로 한 번만 로그인하면 이 기기가 실시간 동기화됩니다.</div>
+    <input type="email" id="loginEmail" placeholder="이메일 (예: my@maple.com)" style="padding:7px;" />
+    <input type="password" id="loginPw" placeholder="비밀번호" style="padding:7px;" onkeydown="if(event.key==='Enter') doLogin()" />
+    <div id="loginErr" class="sub" style="color:#fca5a5;"></div>
+    <div class="row" style="justify-content:flex-end;">
+      <button onclick="closeAuthModal()">취소</button>
+      <button class="btn-primary" onclick="doLogin()">로그인</button>
+    </div>
+  </div>
+</div>
+
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/12.7.0/firebase-app.js";
+  import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/12.7.0/firebase-auth.js";
+  import { getDatabase, ref, set, onValue } from "https://www.gstatic.com/firebasejs/12.7.0/firebase-database.js";
+
+  // ▼▼▼▼▼ [중요] 여기에 Firebase 콘솔에서 복사한 firebaseConfig 를 그대로 붙여넣으세요! ▼▼▼▼▼
+// Your web app's Firebase configuration
+const firebaseConfig = {
+  apiKey: "AIzaSyCc2sdW986ctW1mVWy27934IHu3V6TAnw4",
+  authDomain: "maple-tooool.firebaseapp.com",
+  databaseURL: "https://maple-tooool-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "maple-tooool",
+  storageBucket: "maple-tooool.firebasestorage.app",
+  messagingSenderId: "784122048170",
+  appId: "1:784122048170:web:a4e01d6aec7cf933f56ad3"
+};
+  // ▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲
+
+  const CLIENT_ID = Math.random().toString(36).slice(2, 10);
+  let db = null, auth = null, currentUser = null, dbUnsub = null, pushTimer = null;
+
+  // ====== 날짜 / 자동 리셋 키 ======
+  function pad2(n) { return String(n).padStart(2, '0'); }
+  function fmtDate(d) { return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`; }
+  function getDailyKey() { return fmtDate(new Date()); }
+  function getThuWeekKey() {
+    const d = new Date();
+    const diff = (d.getDay() - 4 + 7) % 7;
+    return fmtDate(new Date(d.getFullYear(), d.getMonth(), d.getDate() - diff));
+  }
+  function getMonWeekKey() {
+    const d = new Date();
+    const diff = (d.getDay() - 1 + 7) % 7;
+    return fmtDate(new Date(d.getFullYear(), d.getMonth(), d.getDate() - diff));
+  }
+
+  // ====== 오디오 & TTS ======
+  let audioCtx = null, koVoice = null;
+  const PITCHES = [523.25, 659.25, 880.0];
+  function initAudio() {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+  }
+  function loadVoices() {
+    const voices = speechSynthesis.getVoices();
+    koVoice = voices.find(v => v.lang.includes('ko') && v.name.includes('Natural'))
+           || voices.find(v => v.lang.includes('ko')) || null;
+  }
+  if ('speechSynthesis' in window) { loadVoices(); speechSynthesis.onvoiceschanged = loadVoices; }
+  function formatForTts(text) {
+    const sino = { '1':'일', '2':'이', '3':'삼', '4':'사', '5':'오', '6':'육', '7':'칠', '8':'팔', '9':'구' };
+    return text
+      .replace(/(^|[^0-9])([1-9])번/g, (_, pre, d) => `${pre}${sino[d]}번`)
+      .replace(/(^|[^0-9])([1-9])컴/g, (_, pre, d) => `${pre}${sino[d]}컴`);
+  }
+  function playBeep(accIdx, count = 1, dur = 0.12) {
+    if (!document.getElementById('useBeep').checked) return;
+    initAudio();
+    const freq = PITCHES[accIdx] || 700;
+    const vol = parseFloat(document.getElementById('volume').value) * 0.28;
+    for (let i = 0; i < count; i++) {
+      const t = audioCtx.currentTime + i * (dur + 0.07);
+      const osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+      osc.type = 'sine'; osc.frequency.setValueAtTime(freq, t);
+      gain.gain.setValueAtTime(vol, t); gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
+      osc.connect(gain); gain.connect(audioCtx.destination);
+      osc.start(t); osc.stop(t + dur);
+    }
+  }
+  function speakText(text) {
+    if (!document.getElementById('useTts').checked || !('speechSynthesis' in window)) return;
+    const u = new SpeechSynthesisUtterance(formatForTts(text));
+    u.lang = 'ko-KR'; if (koVoice) u.voice = koVoice;
+    u.volume = parseFloat(document.getElementById('volume').value);
+    u.rate = parseFloat(document.getElementById('ttsRate').value) || 1.15;
+    speechSynthesis.speak(u);
+  }
+  function alertAccount(accIdx, msg, beepCount = 1) {
+    const name = accounts[accIdx].name || `${accIdx + 1}번`;
+    playBeep(accIdx, beepCount); speakText(`${name}, ${msg}`);
+  }
+  function testAllVoices() {
+    initAudio(); accounts.forEach((a, i) => setTimeout(() => alertAccount(i, '회수 테스트', 2), i * 1600));
+  }
+
+  // ====== 유틸 ======
+  function fmt(sec) {
+    sec = Math.max(0, Math.ceil(sec));
+    const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+    return h > 0 ? `${h}:${pad2(m)}:${pad2(s)}` : `${pad2(m)}:${pad2(s)}`;
+  }
+  function esc(str) {
+    return String(str).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+  }
+  let _seq = 1;
+  function uid() { return Date.now() + (_seq++) * 0.001; }
+
+  // ====== 데이터 모델 ======
+  function defaultAccount(idx) {
+    const isAran = idx === 0;
+    return {
+      name: isAran ? '1번 아란' : `${idx + 1}번 레테`,
+      totalMin: 120, huntSec: isAran ? 100 : 105, collectSec: isAran ? 20 : 15,
+      moveSec: isAran ? 50 : 0, couponMin: 30, settingsOpen: false,
+      skills: isAran
+        ? [{ id: 1, name: '프로즌 그라운드', sec: 60, loop: true, elapsed: 0, running: false },
+           { id: 2, name: '솔 야누스', sec: 120, loop: true, elapsed: 0, running: false }]
+        : [{ id: 1, name: '설치기 리필', sec: 60, loop: true, elapsed: 0, running: false }],
+      running: false, startDelay: 0, phase: 'hunt',
+      phaseElapsed: 0, totalElapsed: 0, moveElapsed: 0, lastCouponIdx: 0, collectCount: 0
+    };
+  }
+
+  function buildCharPreset(type, customName) {
+    const mk = (text, cadence) => ({ id: uid(), text, cadence, done: false });
+    if (type === 'challenger') {
+      return {
+        id: uid(), charName: customName || '아란 (챌섭 메인)', collapsed: false,
+        items: [
+          mk('화이트 아르크스 출석 클릭', 'daily'),
+          mk('심볼 일퀘 (아케인·어센틱)', 'daily'),
+          mk('몬스터파크 (소탕 2회=1판)', 'daily'),
+          mk('데일리 기프트(300) + 길드 출석', 'daily'),
+          mk('[260↑] 골드리치 비밀금고 1회 응모', 'daily'),
+          mk('주간 사냥 3~5만 (스노우·보약·광산)', 'thu'),
+          mk('사막의 함박눈 잠수맵 (주 5시간)', 'thu'),
+          mk('에픽 던전 + 익몬파(5판) + 주간보스', 'thu'),
+          mk('길드 수로 or 플래그 1회', 'thu'),
+          mk('아케인 주간퀘 (만렙 전 지역 주 1판)', 'mon'),
+          mk('[~12/30] 크리스마스 트리 + 의자 10분', 'once')
+        ]
+      };
+    }
+    if (type === 'main_lethe') {
+      return {
+        id: uid(), charName: customName || '레테 (본섭)', collapsed: false,
+        items: [
+          mk('몬스터파크 (소탕 2회=1판)', 'daily'),
+          mk('심볼 일퀘 (여유 시)', 'daily'),
+          mk('데일리 기프트(300) + 길드 출석', 'daily'),
+          mk('스노우러시 · 스페셜 드링크 (1만 마리)', 'thu'),
+          mk('에픽 던전 / 익스트림 몬파 (260↑)', 'thu'),
+          mk('아케인 주간퀘 (만렙 전 지역)', 'mon')
+        ]
+      };
+    }
+    if (type === 'mechanic') {
+      return {
+        id: uid(), charName: customName || '메카닉 (D.Va 출석)', collapsed: false,
+        items: [
+          mk('D.Va 1,000마리 출석 (총 14일)', 'daily'),
+          mk('D.Va 메카(50)·자폭(5) 게이지 털기', 'thu')
+        ]
+      };
+    }
+    if (type === 'union200') {
+      return {
+        id: uid(), charName: customName || '유니온 200작 (챌섭)', collapsed: false,
+        items: [mk('200레벨 달성 (테라버닝)', 'once'), mk('1/21 이후 본섭 월드 리프', 'once')]
+      };
+    }
+    return { id: uid(), charName: customName || '새 캐릭터', collapsed: false, items: [mk('심볼 일퀘', 'daily'), mk('몬스터파크 (소탕 2회)', 'daily')] };
+  }
+
+  function defaultAccountCols() {
+    return [
+      { colTitle: '🔴 1번 계정 (메인)', characters: [buildCharPreset('challenger', '아란 (챌섭 메인)'), buildCharPreset('main_lethe', '1번 레테 (본섭)'), buildCharPreset('mechanic', '메카닉 (D.Va 출석)')] },
+      { colTitle: '🔵 2번 계정', characters: [buildCharPreset('main_lethe', '2번 레테 (본섭)'), buildCharPreset('union200', '테라버닝 200작 (챌섭)')] },
+      { colTitle: '🟢 3번 계정', characters: [buildCharPreset('main_lethe', '3번 레테 (본섭)'), buildCharPreset('union200', '테라버닝 200작 (챌섭)')] }
+    ];
+  }
+
+  let viewMode = 'both', todoFilter = 'all';
+  let accounts = [defaultAccount(0), defaultAccount(1), defaultAccount(2)];
+  let accountCols = defaultAccountCols();
+  let resetMeta = { daily: getDailyKey(), thu: getThuWeekKey(), mon: getMonWeekKey() };
+
+  // ====== 뷰 / 필터 ======
+  function setView(mode) {
+    viewMode = mode;
+    ['both', 'timer', 'todo'].forEach(m => document.getElementById(`tab-${m}`).classList.toggle('active', m === mode));
+    document.getElementById('timerSection').classList.toggle('hidden', mode === 'todo');
+    document.getElementById('todoSection').classList.toggle('hidden', mode === 'timer');
+    saveLocalOnly(); // 뷰 모드는 기기별 독립 유지!
+  }
+  function setTodoFilter(flt) {
+    todoFilter = flt;
+    ['all', 'undone', 'daily', 'thu', 'mon'].forEach(f => document.getElementById(`flt-${f}`).classList.toggle('active', f === flt));
+    renderTodos();
+  }
+
+  // ====== 자동 초기화 ======
+  function checkAutoResets(shouldRender = true) {
+    const dk = getDailyKey(), tk = getThuWeekKey(), mk = getMonWeekKey();
+    let changed = false;
+    const clearCad = (cad) => accountCols.forEach(c => c.characters.forEach(ch => ch.items.forEach(it => { if (it.cadence === cad) it.done = false; })));
+    if (resetMeta.daily !== dk) { clearCad('daily'); resetMeta.daily = dk; changed = true; }
+    if (resetMeta.thu !== tk) { clearCad('thu'); resetMeta.thu = tk; changed = true; }
+    if (resetMeta.mon !== mk) { clearCad('mon'); resetMeta.mon = mk; changed = true; }
+    if (changed) { saveAll(); if (shouldRender) renderTodos(); }
+  }
+  function manualResetCadence(cad) {
+    accountCols.forEach(c => c.characters.forEach(ch => ch.items.forEach(it => { if (it.cadence === cad) it.done = false; })));
+    saveAll(); renderTodos();
+  }
+  function resetTodoPreset() {
+    if (!confirm('3계정 숙제 구성을 기본 추천 세팅으로 되돌리시겠습니까?')) return;
+    accountCols = defaultAccountCols(); saveAll(); renderTodos();
+  }
+
+  // ====== 타이머 제어 ======
+  function startAccount(i) { initAudio(); const a = accounts[i]; a.startDelay = 0; a.running = true; a.skills.forEach(s => s.running = true); updateLiveDOM(i); }
+  function pauseAccount(i) { const a = accounts[i]; a.running = false; a.startDelay = 0; a.skills.forEach(s => s.running = false); updateLiveDOM(i); }
+  function resetAccount(i) {
+    const a = accounts[i]; a.running = false; a.startDelay = 0; a.phase = 'hunt'; a.phaseElapsed = 0;
+    a.totalElapsed = 0; a.moveElapsed = 0; a.lastCouponIdx = 0; a.collectCount = 0;
+    a.skills.forEach(s => { s.running = false; s.elapsed = 0; }); updateLiveDOM(i);
+  }
+  function nudgeAccount(i, deltaSec) {
+    const a = accounts[i]; if (a.startDelay > 0) return;
+    const target = a.phase === 'hunt' ? a.huntSec : a.collectSec;
+    a.phaseElapsed = Math.max(0, Math.min(target - 1, a.phaseElapsed + deltaSec));
+    if (a.moveSec > 0 && a.phase === 'hunt') a.moveElapsed = Math.max(0, (a.moveElapsed + deltaSec + a.moveSec) % a.moveSec);
+    updateLiveDOM(i);
+  }
+  function startAll() { initAudio(); accounts.forEach((_, i) => startAccount(i)); }
+  function pauseAll() { accounts.forEach((_, i) => pauseAccount(i)); }
+  function resetAll() { accounts.forEach((_, i) => resetAccount(i)); }
+  function startStaggered() {
+    initAudio();
+    const gap = Math.max(5, parseInt(document.getElementById('staggerGap').value) || 25);
+    resetAll();
+    accounts.forEach((a, i) => {
+      if (i === 0) { startAccount(0); alertAccount(0, '사냥 시작', 1); }
+      else { a.running = true; a.startDelay = i * gap; updateLiveDOM(i); }
+    });
+  }
+  function updateField(i, key, val) {
+    const a = accounts[i];
+    if (key === 'name') a.name = val; else a[key] = Math.max(0, parseInt(val) || 0);
+    if (key === 'huntSec' && a.huntSec < 5) a.huntSec = 5;
+    if (key === 'collectSec' && a.collectSec < 5) a.collectSec = 5;
+    if (key === 'totalMin' && a.totalMin < 1) a.totalMin = 1;
+    saveAll(true); updateLiveDOM(i);
+  }
+  function toggleSettings(i) { accounts[i].settingsOpen = !accounts[i].settingsOpen; renderTimerCards(); }
+  function applyPreset(i, type) {
+    const a = accounts[i]; resetAccount(i);
+    if (type === 'aran') {
+      a.huntSec = 100; a.collectSec = 20; a.moveSec = 50;
+      a.skills = [{ id: uid(), name: '프로즌 그라운드', sec: 60, loop: true, elapsed: 0, running: false }, { id: uid(), name: '솔 야누스', sec: 120, loop: true, elapsed: 0, running: false }];
+    } else if (type === 'lethe') {
+      a.huntSec = 105; a.collectSec = 15; a.moveSec = 0;
+      a.skills = [{ id: uid(), name: '소환수 리필', sec: 60, loop: true, elapsed: 0, running: false }, { id: uid(), name: '솔 야누스', sec: 120, loop: true, elapsed: 0, running: false }];
+    } else {
+      a.huntSec = 105; a.collectSec = 15; a.moveSec = 0;
+      a.skills = [{ id: uid(), name: '에르다 파운틴', sec: 60, loop: true, elapsed: 0, running: false }, { id: uid(), name: '솔 야누스', sec: 120, loop: true, elapsed: 0, running: false }];
+    }
+    saveAll(); renderTimerCards();
+  }
+  function addSkill(i) {
+    const name = document.getElementById(`skName-${i}`).value.trim();
+    const sec = parseInt(document.getElementById(`skSec-${i}`).value);
+    const loop = document.getElementById(`skLoop-${i}`).checked;
+    if (!name || !sec || sec < 3) { alert('스킬명과 3초 이상의 주기를 입력하세요.'); return; }
+    accounts[i].skills.push({ id: uid(), name, sec, loop, elapsed: 0, running: accounts[i].running && accounts[i].startDelay === 0 });
+    saveAll(); renderTimerCards();
+  }
+  function toggleSkill(i, si) { initAudio(); accounts[i].skills[si].running = !accounts[i].skills[si].running; updateLiveDOM(i); }
+  function resetSkill(i, si) { const s = accounts[i].skills[si]; s.running = false; s.elapsed = 0; updateLiveDOM(i); }
+  function deleteSkill(i, si) { accounts[i].skills.splice(si, 1); saveAll(); renderTimerCards(); }
+
+  function stepAccount(i, dt) {
+    const a = accounts[i]; if (!a.running) return;
+    if (a.startDelay > 0) {
+      a.startDelay -= dt;
+      if (a.startDelay <= 0) { a.startDelay = 0; a.skills.forEach(s => s.running = true); alertAccount(i, '사냥 시작하세요', 1); }
+      updateLiveDOM(i); return;
+    }
+    const totalSec = a.totalMin * 60; a.totalElapsed += dt; a.phaseElapsed += dt;
+    if (a.totalElapsed >= totalSec) {
+      a.running = false; a.skills.forEach(s => s.running = false);
+      alertAccount(i, '재획이 종료되었습니다', 3); updateLiveDOM(i); return;
+    }
+    if (a.couponMin > 0) {
+      const idx = Math.floor(a.totalElapsed / (a.couponMin * 60));
+      if (idx > a.lastCouponIdx) { a.lastCouponIdx = idx; alertAccount(i, `${a.couponMin}분 경과, 쿠폰 확인`, 2); }
+    }
+    if (a.phase === 'hunt') {
+      if (a.moveSec > 0) {
+        a.moveElapsed += dt;
+        if (a.moveElapsed >= a.moveSec) { a.moveElapsed %= a.moveSec; if (a.huntSec - a.phaseElapsed > 4) alertAccount(i, '이동하세요', 1); }
+      }
+      if (a.phaseElapsed >= a.huntSec) { a.phase = 'collect'; a.phaseElapsed = 0; a.moveElapsed = 0; a.collectCount += 1; alertAccount(i, '메소 회수하세요', 2); }
+    } else {
+      if (a.phaseElapsed >= a.collectSec) { a.phase = 'hunt'; a.phaseElapsed = 0; a.moveElapsed = 0; alertAccount(i, '사냥 시작', 1); }
+    }
+    a.skills.forEach(s => {
+      if (!s.running) return; s.elapsed += dt;
+      if (s.elapsed >= s.sec) { alertAccount(i, s.name, 2); if (s.loop) s.elapsed %= s.sec; else { s.elapsed = 0; s.running = false; } }
+    });
+    updateLiveDOM(i);
+  }
+
+  function renderTimerCards() {
+    document.getElementById('timerGrid').innerHTML = accounts.map((a, i) => `
+      <div id="card-${i}" class="acc-card">
+        <div class="between">
+          <div class="row">
+            <input type="text" value="${esc(a.name)}" oninput="updateField(${i}, 'name', this.value)" style="width:98px; font-weight:700;" />
+            <span id="badge-${i}" class="badge">대기</span>
+          </div>
+          <div class="row">
+            <button id="toggleBtn-${i}" class="btn-xs btn-green">시작</button>
+            <button class="btn-xs" onclick="resetAccount(${i})">리셋</button>
+            <button class="btn-xs" onclick="toggleSettings(${i})">${a.settingsOpen ? '접기' : '설정'}</button>
+          </div>
+        </div>
+        <div class="between">
+          <div>
+            <div id="clock-${i}" class="big-clock">01:40</div>
+            <div id="meta-${i}" class="sub">남은 총시간 120:00 · 회수 0회</div>
+          </div>
+          <div style="text-align:right;">
+            <div id="move-${i}" class="sub">이동알림: --</div>
+            <div class="row" style="margin-top:4px; justify-content:flex-end;">
+              <button class="btn-xs" onclick="nudgeAccount(${i}, -5)">+5초진행</button>
+              <button class="btn-xs" onclick="nudgeAccount(${i}, 5)">-5초여유</button>
+            </div>
+          </div>
+        </div>
+        <div class="bar-bg"><div id="bar-${i}" class="bar-fill"></div></div>
+        ${a.settingsOpen ? `
+          <div class="settings-box">
+            <div class="between">
+              <span class="sub"><b>주기 설정</b></span>
+              <div class="row">
+                <button class="btn-xs btn-primary" onclick="applyPreset(${i}, 'aran')">아란</button>
+                <button class="btn-xs btn-primary" onclick="applyPreset(${i}, 'lethe')">레테</button>
+                <button class="btn-xs btn-primary" onclick="applyPreset(${i}, 'janus')">3야누스</button>
+              </div>
+            </div>
+            <div class="row">
+              <label>총(분)<input type="number" value="${a.totalMin}" min="1" onchange="updateField(${i}, 'totalMin', this.value)" /></label>
+              <label>사냥(초)<input type="number" value="${a.huntSec}" min="5" onchange="updateField(${i}, 'huntSec', this.value)" /></label>
+              <label>회수(초)<input type="number" value="${a.collectSec}" min="5" onchange="updateField(${i}, 'collectSec', this.value)" /></label>
+              <label>이동(초)<input type="number" value="${a.moveSec}" min="0" onchange="updateField(${i}, 'moveSec', this.value)" /></label>
+              <label>쿠폰(분)<input type="number" value="${a.couponMin}" min="0" onchange="updateField(${i}, 'couponMin', this.value)" /></label>
+            </div>
+            <div class="row" style="margin-top:2px;">
+              <input type="text" id="skName-${i}" placeholder="스킬명" style="flex:1; min-width:85px;" />
+              <input type="number" id="skSec-${i}" value="60" min="3" />
+              <label><input type="checkbox" id="skLoop-${i}" checked />반복</label>
+              <button class="btn-xs btn-primary" onclick="addSkill(${i})">+스킬</button>
+            </div>
+          </div>
+        ` : ''}
+        <div style="display:flex; flex-direction:column; gap:4px;">
+          ${a.skills.map((s, si) => `
+            <div class="skill-row between">
+              <span class="sub" style="color:var(--text);">${esc(s.name)} <span class="sub">(${s.sec}초)</span></span>
+              <div class="row">
+                <span id="skClock-${i}-${si}" class="mono">${fmt(s.sec)}</span>
+                <button id="skBtn-${i}-${si}" class="btn-xs" onclick="toggleSkill(${i}, ${si})">시작</button>
+                <button class="btn-xs" onclick="resetSkill(${i}, ${si})">↺</button>
+                ${a.settingsOpen ? `<button class="btn-xs btn-red" onclick="deleteSkill(${i}, ${si})">✕</button>` : ''}
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      </div>
+    `).join('');
+    accounts.forEach((_, i) => updateLiveDOM(i));
+  }
+
+  function updateLiveDOM(i) {
+    const a = accounts[i], card = document.getElementById(`card-${i}`);
+    if (!card) return;
+    const badge = document.getElementById(`badge-${i}`), clock = document.getElementById(`clock-${i}`),
+          meta = document.getElementById(`meta-${i}`), move = document.getElementById(`move-${i}`),
+          bar = document.getElementById(`bar-${i}`), toggleBtn = document.getElementById(`toggleBtn-${i}`);
+    toggleBtn.textContent = a.running ? '정지' : '시작';
+    toggleBtn.className = `btn-xs ${a.running ? 'btn-amber' : 'btn-green'}`;
+    toggleBtn.onclick = a.running ? () => pauseAccount(i) : () => startAccount(i);
+
+    if (a.startDelay > 0) {
+      card.className = 'acc-card is-wait'; badge.textContent = '시차 대기'; badge.className = 'badge b-wait';
+      clock.textContent = fmt(a.startDelay); bar.style.width = '100%'; bar.style.background = 'var(--wait)';
+      move.textContent = '곧 사냥 시작';
+    } else {
+      const target = a.phase === 'hunt' ? a.huntSec : a.collectSec;
+      const remain = Math.max(0, target - a.phaseElapsed), isCol = a.phase === 'collect';
+      card.className = `acc-card ${isCol && a.running ? 'is-collect' : ''}`;
+      if (!a.running && a.totalElapsed === 0) { badge.textContent = '대기'; badge.className = 'badge'; }
+      else if (isCol) { badge.textContent = a.running ? '💰 회수!' : '⏸ 회수'; badge.className = 'badge b-collect'; bar.style.background = 'var(--collect)'; }
+      else { badge.textContent = a.running ? '⚔️ 사냥' : '⏸ 사냥'; badge.className = 'badge b-hunt'; bar.style.background = 'var(--hunt)'; }
+      clock.textContent = fmt(remain);
+      bar.style.width = `${Math.min(100, (a.phaseElapsed / target) * 100)}%`;
+      move.textContent = a.moveSec > 0 && !isCol ? `이동까지 ${Math.max(0, Math.ceil(a.moveSec - a.moveElapsed))}초` : (isCol ? '메소 줍는 중!' : '이동알림 꺼짐');
+    }
+    meta.textContent = `남은 총시간 ${fmt(a.totalMin * 60 - a.totalElapsed)} · 회수 ${a.collectCount}회`;
+    a.skills.forEach((s, si) => {
+      const sc = document.getElementById(`skClock-${i}-${si}`), sb = document.getElementById(`skBtn-${i}-${si}`);
+      if (sc) sc.textContent = fmt(Math.max(0, s.sec - s.elapsed));
+      if (sb) { sb.textContent = s.running ? '정지' : '시작'; sb.className = `btn-xs ${s.running ? 'btn-amber' : 'btn-green'}`; }
+    });
+  }
+
+  // ====== 드래그 앤 드랍 ======
+  let dragTodoSrc = null;
+  function clearDragStyles() {
+    document.querySelectorAll('.todo-item').forEach(el => el.classList.remove('dragging', 'drag-over-top', 'drag-over-bottom'));
+    document.querySelectorAll('.todo-list').forEach(el => el.classList.remove('drag-over-list'));
+  }
+  function onTodoDragStart(e, ci, chi, itemId) {
+    dragTodoSrc = { ci, chi, itemId }; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(itemId));
+    setTimeout(() => e.currentTarget?.classList?.add('dragging'), 0);
+  }
+  function onTodoDragEnd() { dragTodoSrc = null; clearDragStyles(); }
+  function onTodoDragOver(e) {
+    if (!dragTodoSrc) return; e.preventDefault(); e.dataTransfer.dropEffect = 'move';
+    const el = e.currentTarget, rect = el.getBoundingClientRect();
+    el.classList.remove('drag-over-top', 'drag-over-bottom');
+    el.classList.add((e.clientY - rect.top) > (rect.height / 2) ? 'drag-over-bottom' : 'drag-over-top');
+  }
+  function onTodoDragLeave(e) { e.currentTarget.classList.remove('drag-over-top', 'drag-over-bottom'); }
+  function onTodoDrop(e, dstCi, dstChi, dstItemId) {
+    if (!dragTodoSrc) return; e.preventDefault(); e.stopPropagation();
+    const src = dragTodoSrc, rect = e.currentTarget.getBoundingClientRect();
+    const insertAfter = (e.clientY - rect.top) > (rect.height / 2);
+    dragTodoSrc = null; clearDragStyles();
+    if (src.ci === dstCi && src.chi === dstChi && src.itemId === dstItemId) return;
+    const srcItems = accountCols[src.ci].characters[src.chi].items;
+    const srcIdx = srcItems.findIndex(x => x.id === src.itemId); if (srcIdx === -1) return;
+    const [moved] = srcItems.splice(srcIdx, 1);
+    const dstItems = accountCols[dstCi].characters[dstChi].items;
+    const dstIdx = dstItems.findIndex(x => x.id === dstItemId);
+    if (dstIdx === -1) dstItems.push(moved); else dstItems.splice(insertAfter ? dstIdx + 1 : dstIdx, 0, moved);
+    saveAll(); renderTodos();
+  }
+  function onListDragOver(e) { if (!dragTodoSrc) return; e.preventDefault(); e.currentTarget.classList.add('drag-over-list'); }
+  function onListDragLeave(e) { e.currentTarget.classList.remove('drag-over-list'); }
+  function onListDrop(e, dstCi, dstChi) {
+    if (!dragTodoSrc) return; e.preventDefault();
+    const src = dragTodoSrc; dragTodoSrc = null; clearDragStyles();
+    const srcItems = accountCols[src.ci].characters[src.chi].items;
+    const srcIdx = srcItems.findIndex(x => x.id === src.itemId); if (srcIdx === -1) return;
+    const [moved] = srcItems.splice(srcIdx, 1);
+    accountCols[dstCi].characters[dstChi].items.push(moved);
+    saveAll(); renderTodos();
+  }
+
+  // ====== 캐릭터 / 숙제 CRUD ======
+  const TAG_LABEL = { daily: '매일', thu: '목주', mon: '월주', once: '1회' };
+  const TAG_CLASS = { daily: 't-daily', thu: 't-thu', mon: 't-mon', once: 't-once' };
+  function updateColTitle(ci, val) { accountCols[ci].colTitle = val; saveAll(true); }
+  function updateCharName(ci, chi, val) { accountCols[ci].characters[chi].charName = val; saveAll(true); }
+  function toggleCharCollapse(ci, chi) { accountCols[ci].characters[chi].collapsed = !accountCols[ci].characters[chi].collapsed; saveAll(); renderTodos(); }
+  function moveChar(ci, chi, dir) {
+    const arr = accountCols[ci].characters, target = chi + dir;
+    if (target < 0 || target >= arr.length) return;
+    [arr[chi], arr[target]] = [arr[target], arr[chi]]; saveAll(); renderTodos();
+  }
+  function deleteChar(ci, chi) {
+    if (!confirm(`'${accountCols[ci].characters[chi].charName}' 캐릭터 카드를 삭제할까요?`)) return;
+    accountCols[ci].characters.splice(chi, 1); saveAll(); renderTodos();
+  }
+  function addChar(ci) {
+    const nameEl = document.getElementById(`newCharName-${ci}`), typeEl = document.getElementById(`newCharType-${ci}`);
+    accountCols[ci].characters.push(buildCharPreset(typeEl.value, nameEl.value.trim()));
+    nameEl.value = ''; saveAll(); renderTodos();
+  }
+  function toggleTodo(ci, chi, itemId) {
+    const it = accountCols[ci].characters[chi].items.find(x => x.id === itemId);
+    if (it) { it.done = !it.done; saveAll(); renderTodos(); }
+  }
+  function deleteTodo(ci, chi, itemId, e) {
+    e.stopPropagation();
+    const ch = accountCols[ci].characters[chi];
+    ch.items = ch.items.filter(x => x.id !== itemId); saveAll(); renderTodos();
+  }
+  function addTodo(ci, chi) {
+    const inp = document.getElementById(`todoInp-${ci}-${chi}`), cad = document.getElementById(`todoCad-${ci}-${chi}`).value;
+    const text = inp.value.trim(); if (!text) return;
+    accountCols[ci].characters[chi].items.push({ id: uid(), text, cadence: cad, done: false });
+    inp.value = ''; saveAll(); renderTodos();
+  }
+
+  function renderTodos() {
+    let totalAll = 0, doneAll = 0;
+    accountCols.forEach(c => c.characters.forEach(ch => ch.items.forEach(it => { totalAll++; if (it.done) doneAll++; })));
+    const undoneAll = totalAll - doneAll, pct = totalAll > 0 ? Math.round((doneAll / totalAll) * 100) : 0;
+    document.getElementById('todoProgressText').textContent = `완료 ${doneAll} / ${totalAll} (${pct}%)`;
+    document.getElementById('todoProgressBar').style.width = `${pct}%`;
+    const badge = document.getElementById('globalTodoSummary');
+    badge.textContent = undoneAll === 0 ? '🎉 전체 올클!' : `남은 숙제 ${undoneAll}개`;
+    badge.className = `badge ${undoneAll === 0 ? 'b-hunt' : 'b-collect'}`;
+
+    document.getElementById('todoGrid').innerHTML = accountCols.map((col, ci) => {
+      let colTotal = 0, colDone = 0;
+      col.characters.forEach(ch => ch.items.forEach(it => { colTotal++; if (it.done) colDone++; }));
+      return `
+        <div class="account-col col-accent-${ci}">
+          <div class="col-head">
+            <div class="between">
+              <input type="text" value="${esc(col.colTitle)}" oninput="updateColTitle(${ci}, this.value)" style="flex:1; font-weight:800; font-size:13.5px;" />
+              <span class="badge ${colTotal > 0 && colDone === colTotal ? 'b-hunt' : ''}">${colDone}/${colTotal}</span>
+            </div>
+            <div class="row">
+              <input type="text" id="newCharName-${ci}" placeholder="캐릭명 (선택)" style="flex:1; min-width:85px;" onkeydown="if(event.key==='Enter') addChar(${ci})" />
+              <select id="newCharType-${ci}">
+                <option value="empty">빈 캐릭</option><option value="main_lethe">본섭 레테</option>
+                <option value="challenger">챌섭 메인</option><option value="mechanic">메카닉</option><option value="union200">200작 부캐</option>
+              </select>
+              <button class="btn-xs btn-primary" onclick="addChar(${ci})">+ 캐릭</button>
+            </div>
+          </div>
+          <div class="char-stack">
+            ${col.characters.length === 0 ? `<div class="sub" style="text-align:center; padding:14px 0;">위에서 캐릭터를 추가해 주세요!</div>` :
+              col.characters.map((ch, chi) => {
+                const chTotal = ch.items.length, chDone = ch.items.filter(x => x.done).length, allDone = chTotal > 0 && chDone === chTotal;
+                const visible = ch.items.filter(it => {
+                  if (todoFilter === 'undone') return !it.done;
+                  if (todoFilter === 'daily' || todoFilter === 'thu' || todoFilter === 'mon') return it.cadence === todoFilter;
+                  return true;
+                }).sort((a, b) => Number(a.done) - Number(b.done));
+                return `
+                  <div class="char-card ${allDone ? 'char-done' : ''}">
+                    <div class="between">
+                      <div class="row" style="flex:1; min-width:0;">
+                        <button class="btn-ghost" onclick="toggleCharCollapse(${ci}, ${chi})">${ch.collapsed ? '▸' : '▾'}</button>
+                        <input type="text" value="${esc(ch.charName)}" oninput="updateCharName(${ci}, ${chi}, this.value)" style="flex:1; min-width:80px; font-weight:700; font-size:12.5px;" />
+                      </div>
+                      <div class="row">
+                        <span class="sub mono" style="color:${allDone ? '#4ade80' : 'var(--muted)'};">${allDone ? '✅' : ''}${chDone}/${chTotal}</span>
+                        <button class="btn-ghost" onclick="moveChar(${ci}, ${chi}, -1)">↑</button>
+                        <button class="btn-ghost" onclick="moveChar(${ci}, ${chi}, 1)">↓</button>
+                        <button class="btn-ghost" onclick="deleteChar(${ci}, ${chi})">✕</button>
+                      </div>
+                    </div>
+                    ${!ch.collapsed ? `
+                      <div class="todo-list" ondragover="onListDragOver(event)" ondragleave="onListDragLeave(event)" ondrop="onListDrop(event, ${ci}, ${chi})">
+                        ${visible.length === 0 ? `<div class="sub" style="padding:5px 0; text-align:center;">남은 숙제 없음 ✨</div>` :
+                          visible.map(it => `
+                            <div class="todo-item ${it.done ? 'done' : ''}" draggable="true"
+                                 ondragstart="onTodoDragStart(event, ${ci}, ${chi}, ${it.id})" ondragend="onTodoDragEnd()"
+                                 ondragover="onTodoDragOver(event)" ondragleave="onTodoDragLeave(event)"
+                                 ondrop="onTodoDrop(event, ${ci}, ${chi}, ${it.id})" onclick="toggleTodo(${ci}, ${chi}, ${it.id})">
+                              <div class="todo-left">
+                                <span class="drag-handle">⋮⋮</span>
+                                <input type="checkbox" ${it.done ? 'checked' : ''} onclick="event.stopPropagation(); toggleTodo(${ci}, ${chi}, ${it.id});" />
+                                <span class="tag ${TAG_CLASS[it.cadence] || 't-once'}">${TAG_LABEL[it.cadence] || '1회'}</span>
+                                <span class="todo-title">${esc(it.text)}</span>
+                              </div>
+                              <button class="btn-ghost" onclick="deleteTodo(${ci}, ${chi}, ${it.id}, event)">✕</button>
+                            </div>
+                          `).join('')}
+                      </div>
+                      <div class="row" style="padding-top:2px;">
+                        <input type="text" id="todoInp-${ci}-${chi}" placeholder="+ 숙제 추가 (엔터)" style="flex:1; min-width:85px;" onkeydown="if(event.key==='Enter') addTodo(${ci}, ${chi})" />
+                        <select id="todoCad-${ci}-${chi}">
+                          <option value="daily">매일</option><option value="thu">목주</option><option value="mon">월주</option><option value="once">1회</option>
+                        </select>
+                        <button class="btn-xs btn-primary" onclick="addTodo(${ci}, ${chi})">+</button>
+                      </div>` : ''}
+                  </div>`;
+              }).join('')}
+          </div>
+        </div>`;
+    }).join('');
+  }
+
+  // ====== 저장 / 클라우드 실시간 동기화 ======
+  function buildSyncPayload() {
+    return JSON.parse(JSON.stringify({
+      clientId: CLIENT_ID,
+      updatedAt: Date.now(),
+      staggerGap: document.getElementById('staggerGap').value,
+      resetMeta,
+      accounts: accounts.map(a => ({
+        name: a.name, totalMin: a.totalMin, huntSec: a.huntSec,
+        collectSec: a.collectSec, moveSec: a.moveSec, couponMin: a.couponMin,
+        skills: a.skills.map(s => ({ name: s.name, sec: s.sec, loop: s.loop }))
+      })),
+      accountCols
+    }));
+  }
+
+  function saveLocalOnly() {
+    const data = { viewMode, ...buildSyncPayload() };
+    localStorage.setItem('maple_3pc_dashboard_v2', JSON.stringify(data));
+  }
+
+  function pushCloudImmediate() {
+    if (!db || !currentUser) return;
+    set(ref(db, `maple/${currentUser.uid}`), buildSyncPayload()).catch(err => {
+      console.error('Sync error:', err);
+      const st = document.getElementById('syncStatusBadge');
+      st.textContent = '⚠️ 동기화 권한/연결 오류';
+      st.className = 'badge b-err';
+    });
+  }
+
+  function saveAll(debounced = false) {
+    saveLocalOnly();
+    if (!db || !currentUser) return;
+    clearTimeout(pushTimer);
+    if (debounced) pushTimer = setTimeout(pushCloudImmediate, 350);
+    else pushCloudImmediate();
+  }
+
+  function applyRemoteData(d) {
+    if (!d || d.clientId === CLIENT_ID) return;
+    if (d.staggerGap) document.getElementById('staggerGap').value = d.staggerGap;
+    if (d.resetMeta) resetMeta = d.resetMeta;
+    if (Array.isArray(d.accounts) && d.accounts.length === 3) {
+      accounts = d.accounts.map((x, idx) => ({
+        ...accounts[idx], ...x,
+        skills: (x.skills || []).map((s, si) => {
+          const prev = accounts[idx].skills[si];
+          return {
+            id: uid(), name: s.name, sec: s.sec, loop: s.loop !== false,
+            elapsed: prev && prev.name === s.name ? prev.elapsed : 0,
+            running: prev && prev.name === s.name ? prev.running : false
+          };
+        })
+      }));
+    }
+    if (Array.isArray(d.accountCols) && d.accountCols.length === 3) {
+      accountCols = d.accountCols.map(c => ({ ...c, characters: (c.characters || []).map(ch => ({ ...ch, items: ch.items || [] })) }));
+    }
+    checkAutoResets(false);
+    saveLocalOnly();
+    renderTimerCards();
+    renderTodos();
+  }
+
+  function loadLocal() {
+    let raw = localStorage.getItem('maple_3pc_dashboard_v2');
+    let isLegacy = false;
+    if (!raw) { raw = localStorage.getItem('maple_3pc_dashboard_v1') || localStorage.getItem('maple_3pc_timer_v1'); isLegacy = true; }
+    if (raw) {
+      try {
+        const d = JSON.parse(raw);
+        if (d.viewMode) viewMode = d.viewMode;
+        if (d.staggerGap) document.getElementById('staggerGap').value = d.staggerGap;
+        if (d.resetMeta) resetMeta = d.resetMeta;
+        if (Array.isArray(d.accounts) && d.accounts.length === 3) {
+          accounts = d.accounts.map((x, idx) => ({
+            ...defaultAccount(idx), ...x,
+            skills: (x.skills || []).map((s, si) => ({ id: uid(), name: s.name, sec: s.sec, loop: s.loop !== false, elapsed: 0, running: false }))
+          }));
+        }
+        if (!isLegacy && Array.isArray(d.accountCols) && d.accountCols.length === 3) accountCols = d.accountCols;
+      } catch {}
+    }
+    checkAutoResets(false);
+    setView(viewMode);
+    renderTimerCards();
+    renderTodos();
+  }
+
+  // ====== Firebase 초기화 & 로그인 UI ======
+  function initFirebase() {
+    const st = document.getElementById('syncStatusBadge');
+    const btn = document.getElementById('authActionBtn');
+    if (!firebaseConfig.apiKey || firebaseConfig.apiKey.includes('여기에')) {
+      st.textContent = '로컬 모드 (Firebase 미설정)';
+      btn.classList.add('hidden');
+      return;
+    }
+    try {
+      const app = initializeApp(firebaseConfig);
+      auth = getAuth(app);
+      db = getDatabase(app);
+      btn.classList.remove('hidden');
+
+      onAuthStateChanged(auth, (user) => {
+        if (dbUnsub) { dbUnsub(); dbUnsub = null; }
+        currentUser = user;
+        if (user) {
+          st.textContent = '🟢 실시간 동기화 중';
+          st.className = 'badge b-hunt';
+          btn.textContent = '로그아웃';
+          btn.className = 'btn-xs';
+          btn.onclick = doLogout;
+
+          const userRef = ref(db, `maple/${user.uid}`);
+          dbUnsub = onValue(userRef, (snap) => {
+            if (snap.exists()) applyRemoteData(snap.val());
+            else pushCloudImmediate();
+          }, (err) => {
+            st.textContent = '⚠️ DB 규칙 오류';
+            st.className = 'badge b-err';
+            console.error(err);
+          });
+        } else {
+          st.textContent = '🔒 동기화 로그인 필요';
+          st.className = 'badge b-collect';
+          btn.textContent = '동기화 로그인';
+          btn.className = 'btn-xs btn-primary';
+          btn.onclick = openAuthModal;
+        }
+      });
+    } catch (e) {
+      st.textContent = '⚠️ Firebase 설정 오류';
+      st.className = 'badge b-err';
+      console.error(e);
+    }
+  }
+
+  function openAuthModal() { document.getElementById('loginErr').textContent = ''; document.getElementById('authModal').classList.remove('hidden'); }
+  function closeAuthModal() { document.getElementById('authModal').classList.add('hidden'); }
+  async function doLogin() {
+    const email = document.getElementById('loginEmail').value.trim();
+    const pw = document.getElementById('loginPw').value;
+    const errEl = document.getElementById('loginErr');
+    errEl.textContent = '';
+    try {
+      await signInWithEmailAndPassword(auth, email, pw);
+      closeAuthModal();
+    } catch (e) {
+      errEl.textContent = '로그인 실패: 이메일/비밀번호를 확인하세요.';
+    }
+  }
+  async function doLogout() { if (auth) await signOut(auth); }
+
+  function exportBackup() {
+    saveLocalOnly();
+    const json = localStorage.getItem('maple_3pc_dashboard_v2');
+    navigator.clipboard.writeText(json).then(
+      () => alert('백업이 복사되었습니다!'),
+      () => prompt('아래 내용을 복사하세요 (Ctrl+C):', json)
+    );
+  }
+  function importBackup() {
+    const str = prompt('복사해 둔 백업 텍스트를 붙여넣으세요:');
+    if (!str) return;
+    try {
+      const parsed = JSON.parse(str);
+      if (!parsed.accounts && !parsed.accountCols) throw new Error();
+      localStorage.setItem('maple_3pc_dashboard_v2', str);
+      loadLocal();
+      pushCloudImmediate();
+      alert('백업을 불러오고 동기화했습니다!');
+    } catch { alert('올바른 백업 형식이 아닙니다.'); }
+  }
+
+  // HTML onclick 핸들러 연결
+  Object.assign(window, {
+    setView, exportBackup, importBackup,
+    startStaggered, startAll, pauseAll, resetAll, testAllVoices,
+    setTodoFilter, manualResetCadence, resetTodoPreset,
+    startAccount, pauseAccount, resetAccount, nudgeAccount,
+    updateField, toggleSettings, applyPreset, addSkill,
+    toggleSkill, resetSkill, deleteSkill,
+    updateColTitle, updateCharName, toggleCharCollapse,
+    moveChar, deleteChar, addChar, toggleTodo, deleteTodo, addTodo,
+    onTodoDragStart, onTodoDragEnd, onTodoDragOver, onTodoDragLeave, onTodoDrop,
+    onListDragOver, onListDragLeave, onListDrop,
+    openAuthModal, closeAuthModal, doLogin, doLogout, saveAll
+  });
+
+  // 메인 루프
+  let prev = Date.now();
+  function tick() {
+    const now = Date.now(), dt = (now - prev) / 1000;
+    prev = now;
+    if (dt > 0 && dt < 5) accounts.forEach((_, i) => stepAccount(i, dt));
+    checkAutoResets(true);
+  }
+  try {
+    const blob = new Blob(['setInterval(() => postMessage(1), 200);'], { type: 'application/javascript' });
+    const w = new Worker(URL.createObjectURL(blob));
+    w.onmessage = tick;
+  } catch { setInterval(tick, 200); }
+
+  loadLocal();
+  initFirebase();
+</script>
+</body>
+</html>
